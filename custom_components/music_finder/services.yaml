@@ -1,0 +1,72 @@
+accounts:
+playlists:
+  fields:
+    account:
+      required: true
+      selector:
+        text:
+search:
+  fields:
+    query:
+      required: true
+      selector:
+        text:
+    account:
+      required: false
+      selector:
+        text:
+    limit:
+      required: false
+      default: 5
+      selector:
+        number:
+          min: 1
+          max: 25
+play:
+  fields:
+    entity_id:
+      required: true
+      selector:
+        entity:
+          domain: media_player
+    uri:
+      required: true
+      selector:
+        text:
+    name:
+      required: false
+      selector:
+        text:
+    enqueue:
+      required: false
+      default: replace
+      selector:
+        select:
+          options: [replace, play, next, add]
+queue:
+  fields:
+    entity_id:
+      required: true
+      selector:
+        entity:
+          domain: media_player
+    limit:
+      required: false
+      default: 20
+      selector:
+        number:
+          min: 0
+          max: 100
+play_index:
+  fields:
+    entity_id:
+      required: true
+      selector:
+        entity:
+          domain: media_player
+    index:
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 10000

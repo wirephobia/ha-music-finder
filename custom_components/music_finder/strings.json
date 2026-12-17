@@ -1,0 +1,22 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Music Finder",
+        "description": "Adds per-account playlist, search, play and queue actions on top of Music Assistant."
+      }
+    },
+    "abort": {
+      "no_music_assistant": "Set up the Music Assistant integration first.",
+      "single_instance_allowed": "Music Finder is already set up."
+    }
+  },
+  "services": {
+    "accounts": {"name": "Accounts", "description": "List the music accounts (Music Assistant music providers) Home Assistant can see."},
+    "playlists": {"name": "Playlists", "description": "List one account's playlists.", "fields": {"account": {"name": "Account", "description": "Provider instance id, e.g. spotify--abc123."}}},
+    "search": {"name": "Search", "description": "Search for songs, artists, albums and playlists, with results ready to play on the given account.", "fields": {"query": {"name": "Query", "description": "What to search for."}, "account": {"name": "Account", "description": "Provider instance id to play the results with."}, "limit": {"name": "Limit", "description": "Results per type."}}},
+    "play": {"name": "Play", "description": "Play an item on a speaker through Music Assistant.", "fields": {"entity_id": {"name": "Speaker", "description": "The speaker (its Sonos or Music Assistant entity); for a group, its leader."}, "uri": {"name": "URI", "description": "The item to play."}, "name": {"name": "Name", "description": "Name to show as what is playing."}, "enqueue": {"name": "Enqueue", "description": "replace (default), play, next or add."}}},
+    "queue": {"name": "Queue", "description": "What Music Assistant is playing on a speaker and what comes next.", "fields": {"entity_id": {"name": "Speaker", "description": "The speaker (its Sonos or Music Assistant entity)."}, "limit": {"name": "Limit", "description": "How many upcoming items."}}},
+    "play_index": {"name": "Play queue item", "description": "Jump to an item of the speaker's Music Assistant queue.", "fields": {"entity_id": {"name": "Speaker", "description": "The speaker."}, "index": {"name": "Index", "description": "Position in the queue, from 0."}}}
+  }
+}
