@@ -232,6 +232,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                         "artist": _artists(media),
                         "image": _image(item),
                         "uri": media.get("uri"),
+                        "item_id": item.get("queue_item_id"),
                     }
                 )
         current = info.get("current_item") or {}
@@ -256,6 +257,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         await _cmd(
             hass, "player_queues/play_index", queue_id=_queue_id(hass, ma_entity), index=int(call.data["index"])
         )
+
+    async def remove(call: ServiceCall) -> None:
+        # Take songs out of the queue (by queue item id), e.g. ones on the music exclude list
+        ma_entity = _ma_entity(hass, call.data["entity_id"])
+        queue_id = _queue_id(hass, ma_entity)
+        for item_id in call.data["item_ids"]:
+            try:
+                await _cmd(hass, "player_queues/delete_item", queue_id=queue_id, item_id_or_index=item_id)
+            except Exception as err:  # noqa: BLE001 - one bad item shouldn't stop the rest
+                _LOGGER.warning("Couldn't remove %s from the queue: %s", item_id, err)
 
     hass.services.async_register(DOMAIN, "accounts", accounts, supports_response=SupportsResponse.ONLY)
     hass.services.async_register(
@@ -284,13 +295,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         DOMAIN, "queue", queue,
         vol.Schema({
             vol.Required("entity_id"): cv.entity_id,
-            vol.Optional("limit", default=20): vol.All(vol.Coerce(int), vol.Range(0, 100)),
+            vol.Optional("limit", default=20): vol.All(vol.Coerce(int), vol.Range(0, 500)),
         }),
         supports_response=SupportsResponse.ONLY,
     )
     hass.services.async_register(
         DOMAIN, "play_index", play_index,
         vol.Schema({vol.Required("entity_id"): cv.entity_id, vol.Required("index"): vol.Coerce(int)}),
+    )
+    hass.services.async_register(
+        DOMAIN, "remove", remove,
+        vol.Schema({vol.Required("entity_id"): cv.entity_id, vol.Required("item_ids"): vol.All(cv.ensure_list, [cv.string])}),
     )
     entry.async_on_unload(lambda: [undo() for undo in unsub])
     await hass.config_entries.async_forward_entry_setups(entry, [Platform.SENSOR])
@@ -299,6 +314,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    for name in ("accounts", "playlists", "search", "play", "queue", "play_index"):
+    for name in ("accounts", "playlists", "search", "play", "queue", "play_index", "remove"):
         hass.services.async_remove(DOMAIN, name)
     return await hass.config_entries.async_unload_platforms(entry, [Platform.SENSOR])
