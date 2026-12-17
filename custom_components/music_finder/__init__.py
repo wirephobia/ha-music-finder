@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import time
 from typing import Any
 
 import voluptuous as vol
@@ -11,7 +12,9 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
+from homeassistant.const import Platform
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.event import async_track_state_change_event
 
 from .const import DOMAIN
 
@@ -128,7 +131,36 @@ def _queue_id(hass: HomeAssistant, ma_entity: str) -> str:
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Register the actions."""
-    names: dict[str, str] = hass.data.setdefault(DOMAIN, {}).setdefault("names", {})
+    data = hass.data.setdefault(DOMAIN, {})
+    names: dict[str, str] = data.setdefault("names", {})
+    # What each speaker (by its own entity id) was started on, for the dashboards
+    shown: dict[str, str] = data.setdefault("shown", {})
+    unsub: list = []
+    since: dict[str, float] = {}
+
+    def publish() -> None:
+        if sensor := data.get("sensor"):
+            sensor.set_names(shown)
+
+    def watch() -> None:
+        for undo in unsub:
+            undo()
+        unsub.clear()
+        if shown:
+            unsub.append(async_track_state_change_event(hass, list(shown), forget))
+
+    async def forget(event) -> None:
+        # Something else is playing (Sonos favourite, TV, Spotify app): drop the name
+        if time.monotonic() - since.get(event.data["entity_id"], 0) < 30:
+            return  # Sonos takes a few seconds to report the new music
+        new = event.data.get("new_state")
+        attrs = new.attributes if new else {}
+        if new is None or attrs.get("media_playlist") != "Music Assistant" or new.state in ("idle", "off", "unavailable"):
+            if new is not None and new.state == "paused" and attrs.get("media_playlist") == "Music Assistant":
+                return
+            if shown.pop(event.data["entity_id"], None) is not None:
+                publish()
+                watch()
 
     async def accounts(call: ServiceCall) -> ServiceResponse:
         providers = await _cmd(hass, "providers")
@@ -173,6 +205,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         )
         if call.data.get("name") and call.data.get("enqueue", "replace") in ("replace", "play"):
             names[player] = call.data["name"]
+            shown[call.data["entity_id"]] = call.data["name"]
+            since[call.data["entity_id"]] = time.monotonic()
+            publish()
+            watch()
 
     async def queue(call: ServiceCall) -> ServiceResponse:
         ma_entity = _ma_entity(hass, call.data["entity_id"])
@@ -256,10 +292,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         DOMAIN, "play_index", play_index,
         vol.Schema({vol.Required("entity_id"): cv.entity_id, vol.Required("index"): vol.Coerce(int)}),
     )
+    entry.async_on_unload(lambda: [undo() for undo in unsub])
+    await hass.config_entries.async_forward_entry_setups(entry, [Platform.SENSOR])
+    publish()
     return True
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     for name in ("accounts", "playlists", "search", "play", "queue", "play_index"):
         hass.services.async_remove(DOMAIN, name)
-    return True
+    return await hass.config_entries.async_unload_platforms(entry, [Platform.SENSOR])
